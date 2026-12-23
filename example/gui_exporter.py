@@ -30,7 +30,17 @@ from multiprocessing import freeze_support
 from tkinter import ttk, messagebox, filedialog
 
 # ---- 确保能 import 项目模块 ----
-_PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# 冻结（PyInstaller onefile）时：
+#   - 代码资源在 sys._MEIPASS（临时目录，只读）
+#   - 可写数据（解密库/导出）应放在 exe 同级目录
+if getattr(sys, "frozen", False):
+    _RES_DIR = getattr(sys, "_MEIPASS", os.path.dirname(sys.executable))
+    _PROJECT_ROOT = _RES_DIR
+    _DATA_ROOT = os.path.dirname(sys.executable)
+else:
+    _PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    _DATA_ROOT = _PROJECT_ROOT
+
 if _PROJECT_ROOT not in sys.path:
     sys.path.insert(0, _PROJECT_ROOT)
 
@@ -141,7 +151,7 @@ def auto_find_db():
                 base = os.path.join(_PROJECT_ROOT, name)
                 candidates.append((os.path.join(base, "db_storage"), 4))
                 candidates.append((os.path.join(base, "Msg"), 3))
-    wcdb_out = os.path.join(os.path.dirname(_PROJECT_ROOT), "wcdb-key-tool", "decrypted")
+    wcdb_out = os.path.join(_DATA_ROOT, "decrypted")
     candidates.append((wcdb_out, 4))
     for path, ver in candidates:
         if path and os.path.isdir(path):
@@ -441,7 +451,7 @@ class ExporterApp:
         # ---- 输出目录 ----
         orow = ttk.LabelFrame(right, text=" 5. 输出目录 ", padding=10)
         orow.pack(fill="x", pady=(10, 4), padx=(0, 4))
-        self.out_var = tk.StringVar(value=os.path.join(_PROJECT_ROOT, "data"))
+        self.out_var = tk.StringVar(value=os.path.join(_DATA_ROOT, "data"))
         f = ttk.Frame(orow)
         f.pack(fill="x")
         e = ttk.Entry(f, textvariable=self.out_var)
@@ -451,6 +461,19 @@ class ExporterApp:
 
     # -------------------------------------------------------------- 数据加载
     def _load_data(self):
+        # 完整性校验：避免用"解密到一半"的半成品数据（会读到 0 条消息）
+        self._integrity_ok = True
+        self._integrity_msg = ""
+        try:
+            import decrypt_state as DS
+            ok_i, why = DS.validate(self.db_dir, strict=True)
+            self._integrity_ok = ok_i
+            self._integrity_msg = why
+            if not ok_i:
+                print(f"[!] 数据完整性校验未通过：{why}", flush=True)
+        except Exception:
+            pass  # 校验模块不可用时不阻断
+
         # 先确保 info.json 存在（媒体路径依赖它），再连接数据库
         ok, msg = ensure_info_json(self.db_dir)
         if not ok:
@@ -506,8 +529,10 @@ class ExporterApp:
         self._apply_filter()
         self.go_btn.config(state="normal")
 
-        # 提示媒体路径状态
-        if getattr(self, "_info_warn", None):
+        # 提示媒体路径 / 数据完整性状态（完整性优先级最高）
+        if getattr(self, "_integrity_ok", True) is False:
+            self.status.config(text=f"[数据不完整] {self._integrity_msg}（建议重新解密）")
+        elif getattr(self, "_info_warn", None):
             self.status.config(text=f"[媒体可能缺失] {self._info_warn}")
         else:
             from wxManager import Me
@@ -613,7 +638,7 @@ class ExporterApp:
             var.set(k in keys)
 
     def _choose_dir(self):
-        d = filedialog.askdirectory(initialdir=self.out_var.get() or _PROJECT_ROOT)
+        d = filedialog.askdirectory(initialdir=self.out_var.get() or _DATA_ROOT)
         if d:
             self.out_var.set(d)
 
@@ -646,6 +671,29 @@ class ExporterApp:
         return [a + " 00:00:00", b + " 23:59:59"]
 
     def _start_export(self):
+        # 导出前校验：数据不完整时拒绝导出，避免产出 0 条的空结果
+        if getattr(self, "_integrity_ok", True) is False:
+            if not messagebox.askyesno(
+                    "数据完整性校验未通过",
+                    f"检测到解密数据可能不完整：\n\n  {self._integrity_msg}\n\n"
+                    "继续导出可能得到 0 条消息或不完整结果。\n"
+                    "建议：删除 decrypted 目录后重新运行程序以完整解密。\n\n"
+                    "仍要继续导出吗？"):
+                return
+        # 导出前再复核一次关键库是否可读
+        try:
+            import decrypt_state as DS
+            for rel in DS.KEY_DBS:
+                full = os.path.join(self.db_dir, *rel.split("/"))
+                if not os.path.exists(full) or os.path.getsize(full) < 4096:
+                    messagebox.showerror(
+                        "数据不完整",
+                        f"关键数据库缺失或为空：\n  {rel}\n\n"
+                        "请重新运行程序以完整解密。")
+                    return
+        except Exception:
+            pass
+
         wxids = self._ensure_state()
         if not wxids:
             messagebox.showwarning("未选择", "请先在左侧勾选要导出的聊天对象。")
@@ -655,7 +703,7 @@ class ExporterApp:
             messagebox.showwarning("未选择格式", "请至少选择一种导出格式。")
             return
 
-        out_dir = self.out_var.get().strip() or os.path.join(_PROJECT_ROOT, "data")
+        out_dir = self.out_var.get().strip() or os.path.join(_DATA_ROOT, "data")
         os.makedirs(out_dir, exist_ok=True)
 
         targets = [c for c in self.contacts if str(getattr(c, "wxid", "")) in wxids]

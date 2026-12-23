@@ -69,6 +69,7 @@ def ensure_info_json(db_dir):
     if os.path.isdir(os.path.join(parent, "msg")):
         probe_roots.append(parent)
 
+    # a2) 冻结(exe)场景：exe 同级 decrypted 目录的父级也可能有 wxid_*
     # b) 同盘根目录下的 xwechat_files / WeChat Files
     drive = os.path.splitdrive(db_dir)[0]
     if drive:
