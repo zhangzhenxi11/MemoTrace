@@ -34,9 +34,7 @@ example/_run_decrypt.py
 # --- 仓库清理：排除体积大的二进制与备份 ---
 .git-backup-*/
 doc/images/
-exporter/resources/emoji/
 exporter/ffmpeg.exe
-MemoAI/qwen2-0.5b/
 
 # --- 构建产物（不提交，由源码重新生成） ---
 build/
