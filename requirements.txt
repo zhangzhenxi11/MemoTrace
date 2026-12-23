@@ -1,0 +1,25 @@
+pywin32==308
+psutil~=6.1.1
+yara-python
+pymem==1.14.0
+zstandard~=0.23.0
+pillow==11.0.0
+google==3.0.0
+protobuf==4.25.1
+soupsieve==2.5
+lz4>=4.4.0
+requests~=2.32.3
+xmltodict~=0.14.2
+# 注意：不要安装 PyPI 上名为 Crypto 的空壳包（会抢占 Crypto 命名空间，
+# 导致 from Crypto.Protocol.KDF import PBKDF2 失败）。只使用 pycryptodome。
+pycryptodome
+cryptography
+openpyxl==3.1.5
+aiofiles~=24.1.0
+dateparser~=1.2.1
+beautifulsoup4~=4.12.3
+lxml~=5.3.1
+typing_extensions~=4.12.2
+pysilk-mod==1.6.4
+# exporter/exporter_docx.py 需要，原文件缺失
+python-docx
