@@ -77,7 +77,7 @@ Section "主程序" SEC_MAIN
     File "..\dist\${APP_EXE}"
 
     ; 说明文档
-    File "/oname=README.md" "..\README-Merged.md"
+    File "/oname=README.md" "..\README.md"
     File "/oname=LICENSE"   "..\LICENSE"
 
     ; 安装信息写入注册表（供卸载程序使用）
